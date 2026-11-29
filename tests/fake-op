@@ -37,9 +37,20 @@ elif cmd == "item" and args[1:2] == ["get"]:
     ref = args[2].split("/")
     ref = [p for p in ref if p]
     title = ref[2] if ref[:1] == ["op:"] else args[2]
+    fields = next((a.split("=", 1)[1] for a in args if a.startswith("--fields=")), None)
+    if fields is None and "--fields" in args: fields = args[args.index("--fields") + 1]
     for item in store["items"].values():
         if args[2] in (item["id"], item["title"]) or item["title"] == title:
-            print(json.dumps(item_payload(item)) if "--otp" not in args else "123456")
+            if "--otp" in args:
+                print("123456")
+            elif fields:
+                label = fields.split("=", 1)[1] if fields.startswith("label=") else fields
+                match = next((f for f in item_payload(item)["fields"] if f["label"] == label), None)
+                if match is None:
+                    sys.stderr.write("no field %s\n" % label); sys.exit(1)
+                print(json.dumps(match))
+            else:
+                print(json.dumps(item_payload(item)))
             sys.exit(0)
     sys.stderr.write("item not found\n"); sys.exit(1)
 elif cmd == "item" and args[1:2] == ["create"]:
@@ -48,9 +59,23 @@ elif cmd == "item" and args[1:2] == ["create"]:
             if arg.startswith(name + "="): return arg.split("=", 1)[1]
             if arg == name: return args[index + 1]
         return ""
+    # Like real op: there is no --password flag, and a non-terminal stdin is
+    # parsed as a JSON item template.
+    if any(arg.startswith("--password") for arg in args):
+        sys.stderr.write("unknown flag: --password\n"); sys.exit(1)
+    password = ""
+    if not sys.stdin.isatty():
+        piped = sys.stdin.read()
+        if piped.strip():
+            try:
+                template = json.loads(piped)
+            except ValueError:
+                sys.stderr.write("invalid JSON in piped input\n"); sys.exit(1)
+            for field in template.get("fields", []):
+                if field.get("purpose") == "PASSWORD" or field.get("id") == "password":
+                    password = field.get("value", "")
     title = flag("--title")
     ident = "id-%d" % store["next"]; store["next"] += 1
-    password = flag("--password")
     store["items"][ident] = {"id": ident, "title": title, "password": password}
     save(); print(json.dumps(item_payload(store["items"][ident])))
 elif cmd == "item" and args[1:2] == ["edit"]:

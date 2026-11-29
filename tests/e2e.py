@@ -179,6 +179,15 @@ def main():
     check("1password write updates the referenced item", op_set.returncode == 0, op_set.stderr)
     op_after = run(["get", "OP_KEY"], extra=op_env)
     check("1password write round-trips", op_after.stdout.strip() == "sk-op-updated", op_after.stdout + op_after.stderr)
+    # A new alias creates its item, titled scope/name, then reads it back.
+    with open(os.path.join(proj, ".secret.json"), "w") as handle:
+        json.dump({"secrets": {
+            "OP_NEW": {"item": "e2e/op-new", "field": "password", "env": "OP_NEW", "backend": "1password"},
+        }}, handle)
+    op_create = run(["set", "OP_NEW"], "sk-op-new\n", extra=op_env)
+    check("1password set creates a new item", op_create.returncode == 0, op_create.stderr)
+    op_new = run(["get", "OP_NEW"], extra=op_env)
+    check("1password new item round-trips", op_new.stdout.strip() == "sk-op-new", op_new.stdout + op_new.stderr)
     with open(os.path.join(proj, ".secret.json"), "w") as handle:
         json.dump({"secrets": {
             "OP_KEY": {"item": "op://Personal/OpenAI/api_key", "field": "custom:api_key", "env": "OP_KEY", "backend": "1password"},

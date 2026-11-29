@@ -134,9 +134,19 @@ struct OnePasswordBackend: VaultBackend {
     func value(for definition: SecretDefinition, items: [JSON]?) async -> String? {
         _ = items
         guard let op = pathTo("op") else { return nil }
-        let target = reference(definition.item, field: definition.field ?? "password")
-        let result = runCommand(op, ["read", target])
-        let value = result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        let field = definition.field ?? "password"
+        // `secret` titles look like `scope/name`, and a "/" in the title breaks
+        // `op://vault/title/field`, so read plain titles with `op item get`.
+        let result: CommandResult
+        let value: String
+        if definition.item.hasPrefix("op://") {
+            result = runCommand(op, ["read", reference(definition.item, field: field)])
+            value = result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        } else {
+            let label = field.hasPrefix("custom:") ? String(field.dropFirst(7)) : field
+            result = runCommand(op, ["item", "get", definition.item, "--vault", vault, "--fields", "label=\(label)", "--reveal", "--format=json"])
+            value = ((jsonObject(result.stdout)?["value"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        }
         guard result.status == 0, !value.isEmpty, !placeholderValues.contains(value) else { return nil }
         return value
     }
@@ -166,9 +176,15 @@ struct OnePasswordBackend: VaultBackend {
             }
         }
         let password = (payload["login"] as? JSON)?["password"] as? String
-        var args = ["item", "create", "--category=login", "--title", name, "--vault", vault, "--format=json"]
-        if let password, !password.isEmpty { args.append("--password=\(password)") }
-        let created = runOp(args)
+        let args = ["item", "create", "--category=login", "--title", name, "--vault", vault, "--format=json"]
+        // `op item create` reads a JSON template from stdin whenever stdin isn't a
+        // terminal (and has no --password flag), so always pipe one: it carries the
+        // password without putting it in argv, and keeps an inherited pipe unread.
+        var fields: [Any] = []
+        if let password, !password.isEmpty {
+            fields.append(["id": "password", "type": "CONCEALED", "purpose": "PASSWORD", "label": "password", "value": password])
+        }
+        let created = runOp(args, input: jsonString(["fields": fields]))
         guard let raw = jsonParse(created) as? JSON, let id = raw["id"] as? String else { return }
         let edits = editArguments(payload, skippingPassword: true)
         if !edits.isEmpty { _ = runOp(["item", "edit", id, "--vault", vault] + edits) }
