@@ -41,6 +41,20 @@ secret run -- pnpm dev
 
 Secret sets `DATABASE_URL` in the child process's environment. The config holds a reference, not the value, and this command doesn't write a `.env` file.
 
+### CLI usage
+
+With Bitwarden selected and unlocked, run from your project root. For a new vault item, `secret add` (an alias for `secret set`) prompts for the value without echoing it and adds the alias to `.secret.json`:
+
+```sh
+secret add DATABASE_URL --name my-app/database
+```
+
+If the item already exists and the alias isn't configured yet, register it without entering or overwriting its value:
+
+```sh
+secret adopt DATABASE_URL --item my-app/database
+```
+
 ## Give AI agents tools, not credentials
 
 Add the stdio server to an MCP client that uses `mcpServers` configuration:
