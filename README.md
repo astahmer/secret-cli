@@ -4,6 +4,8 @@
 
 Keep credentials in Bitwarden, 1Password, or the macOS Keychain. Use one CLI to reference them by alias and inject them into applications when they run. AI agents can list aliases, check availability, and run commands through MCP without receiving raw values as tool results by default.
 
+![SecretBar, the menu bar app](docs/assets/secretbar.png)
+
 ## Why Secret?
 
 Your app may need a database URL or an API token. Your project config and agent usually don't need the value itself. Give the credential a name, point that name at a vault item, and let Secret resolve it when the app starts. Use the same aliases in your terminal, in scripts, and in agent workflows.
